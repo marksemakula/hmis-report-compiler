@@ -1,6 +1,10 @@
 """Generate the ICD-11 to HMIS 105 mapping from ClinicMaster's own dictionary.
 
+    python scripts/build_icd11_map.py scripts/reference/clinicmaster_diseases.csv
     python scripts/build_icd11_map.py path/to/09_diseases_exportResults.xlsx
+
+The dictionary can be the Excel file Azure Data Studio saves from
+09_diseases_export.sql or a CSV with the columns DiseaseCode, DiseaseName.
 
 WHY THIS IS GENERATED RATHER THAN WRITTEN
 
@@ -20,6 +24,13 @@ regenerable whenever the dictionary changes.
 Codes that match no rule are deliberately absent. They compile to OP01 "All
 others", which is a real HMIS 105 line and an honest answer: the condition was
 seen and counted, but not against a line of its own.
+
+Since November 2026 each entry is classified by diagnosis_map.classify, which
+looks at the CODE as well as the name: a genuine ICD-11 code from a chapter
+that holds no diseases (factors influencing health status, QA to QF) is never
+a condition, and a genuine ICD-11 code no name rule recognises can still land
+on the "other" line of its own block - Other eye conditions for chapter 9,
+Neurological disorders, Others for chapter 8, and so on.
 """
 import json
 import os
@@ -34,28 +45,30 @@ from _lib import diagnosis_map as dm  # noqa: E402
 OUT = os.path.join(HERE, "..", "api", "_lib", "icd11_hmis_map.json")
 
 
-def classify(name: str):
-    """The HMIS 105 code a disease name implies, or None."""
-    upper = (name or "").strip().upper()
-    if not upper:
-        return None
-    for rx, code in dm._POLICY:
-        if rx.search(upper):
-            return code
-    for rx, code in dm._EMR:
-        if rx.search(upper):
-            return code
-    return None
+def classify(code: str, name: str):
+    """The HMIS 105 code a dictionary entry implies, or None."""
+    return dm.classify(code, name)
+
+
+def read_dictionary(path):
+    """Rows of the disease dictionary, header first, from .xlsx or .csv."""
+    if path.lower().endswith(".csv"):
+        import csv
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            return [tuple(r) for r in csv.reader(fh)]
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True)
+    return list(wb.worksheets[0].iter_rows(values_only=True))
 
 
 def main(path):
-    import openpyxl
-    wb = openpyxl.load_workbook(path, read_only=True)
-    rows = list(wb.worksheets[0].iter_rows(values_only=True))
+    rows = read_dictionary(path)
     header = [str(c or "").strip() for c in rows[0]]
     if header[:2] != ["DiseaseCode", "DiseaseName"]:
         raise SystemExit(f"Unexpected columns {header[:2]}; expected "
                          "DiseaseCode, DiseaseName from 09_diseases_export.sql")
+    if not str(rows[1][0] if len(rows) > 1 else "").strip() and len(rows) < 1000:
+        raise SystemExit("The dictionary looks empty or truncated; refusing to write a table from it.")
 
     mapping, skipped, collisions = {}, 0, {}
     for row in rows[1:]:
@@ -63,7 +76,7 @@ def main(path):
         name = str(row[1] or "").strip()
         if not code or not name:
             continue
-        hmis = classify(name)
+        hmis = classify(code, name)
         if not hmis or hmis == "OP01":
             skipped += 1
             continue
@@ -77,7 +90,8 @@ def main(path):
     payload = {
         "_generated_from": os.path.basename(path),
         "_source": "ClinicMasterMOH.dbo.Diseases, exported by scripts/sql/09_diseases_export.sql",
-        "_method": "disease NAME matched against diagnosis_map.EMR_RULES",
+        "_method": "diagnosis_map.classify: non-disease ICD-11 chapters excluded, "
+                   "then the disease NAME against the rules, then the ICD-11 block",
         "_codes_mapped": len(mapping),
         "_codes_to_all_others": skipped,
         "map": dict(sorted(mapping.items())),

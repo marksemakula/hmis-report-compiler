@@ -266,15 +266,9 @@ import importlib  # noqa: E402
 
 
 def _classify_name(name):
-    """What the generator would make of a disease name."""
-    upper = name.upper()
-    for rx, code in dmap._POLICY:
-        if rx.search(upper):
-            return code
-    for rx, code in dmap._EMR:
-        if rx.search(upper):
-            return code
-    return None
+    """What the generator would make of a disease name - the generator's own
+    function, so this test cannot drift from what it is meant to test."""
+    return dmap.classify_name(name)
 
 
 for name in [

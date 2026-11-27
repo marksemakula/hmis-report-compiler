@@ -1,4 +1,4 @@
-"""The 325 data element codes on the CURRENT HMIS 105:01 form.
+"""The 326 data element codes on the CURRENT HMIS 105:01 form.
 
 Read from the official DHIS2 custom form on 3 September 2026, as rendered by
 this app's own preview endpoint, and enumerated here so an offline check can
@@ -14,6 +14,13 @@ them. The import reported success every time.
 To refresh after a form change: open /api/py/preview/OPD?period=<any> and read
 the codes out of the rendered document. A code here that DHIS2 has dropped
 shows up as a test failure, which is the point.
+
+MC10 was added on 27 November 2026. The form prints its label as "MC010.
+Haemorrhage related to pregnancy (APH)", which the September reading did not
+recognise as a code, but the element 105-MC10 is drawn on the custom form and
+takes values. MH17 is the opposite case: the label "MH17. Post - Traumatic
+Stress Disorder" is printed, yet DHIS2 attaches no element to it (only the
+retired MH17_2019), so nothing can be written there.
 """
 
 def _r(prefix, n, start=1):
@@ -26,7 +33,7 @@ FORM_CODES = (
     _r("ES", 10) + ["ES10a", "ES10b", "ES10c"] +
     _r("IN", 6) + ["IN04a", "IN04b"] +
     _r("LD", 10) +
-    _r("MC", 9) + ["MC11", "MC12", "MC13"] +
+    _r("MC", 11) + ["MC12", "MC13"] +
     _r("MH", 46) + _r("MN", 3) +
     ["NA01", "NA01a", "NA01b"] + _r("NA", 7, 2) +
     _r("NC", 6) + _r("ND", 7) + _r("NE", 15) + _r("NT", 6) +
@@ -36,4 +43,4 @@ FORM_CODES = (
      "TP03", "TP03a", "TP03b", "TP03c", "TP04"]
 )
 
-assert len(FORM_CODES) == len(set(FORM_CODES)) == 325, len(FORM_CODES)
+assert len(FORM_CODES) == len(set(FORM_CODES)) == 326, len(FORM_CODES)
